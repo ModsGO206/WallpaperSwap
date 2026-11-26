@@ -41,7 +41,7 @@ object WallpaperHelper {
         }
         return try {
             context.contentResolver.openInputStream(uri)?.use {
-                WallpaperManager.getInstance(context).setStream(it)
+                WallpaperManager.getInstance(context).setStream(it, null, true, WallpaperManager.FLAG_SYSTEM)
             }
             null
         } catch (e: Exception) {
