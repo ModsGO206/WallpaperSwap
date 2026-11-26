@@ -3,35 +3,37 @@ package com.example.wallpaperswap
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.widget.Button
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import org.json.JSONArray
+import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
-    private val prefs by lazy { getSharedPreferences(PREFS_NAME, MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences(WallpaperHelper.PREFS, MODE_PRIVATE) }
 
-    private val pickImages = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            uris.forEach { uri ->
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            saveUris(uris)
-            Toast.makeText(
-                this,
-                "${uris.size} photos saved. Now add the widget to your home screen.",
-                Toast.LENGTH_LONG
-            ).show()
-            requestPinWidget()
+    private val pickFolder = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            prefs.edit()
+                .putString(WallpaperHelper.KEY_FOLDER, uri.toString())
+                .putString(WallpaperHelper.KEY_MODE, WallpaperHelper.MODE_CUTE)
+                .apply()
+            DailyWallpaperWorker.schedule(this)
+            applyNow()
+        }
+    }
+
+    private val pickStandard = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            prefs.edit().putString(WallpaperHelper.KEY_STANDARD, uri.toString()).apply()
+            Toast.makeText(this, "Standard wallpaper saved", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -39,29 +41,32 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        findViewById<Button>(R.id.pickButton).setOnClickListener {
-            pickImages.launch(arrayOf("image/*"))
+        findViewById<Button>(R.id.pickFolderButton).setOnClickListener {
+            pickFolder.launch(null)
         }
-
+        findViewById<Button>(R.id.pickStandardButton).setOnClickListener {
+            pickStandard.launch(arrayOf("image/*"))
+        }
         findViewById<Button>(R.id.addWidgetButton).setOnClickListener {
             requestPinWidget()
         }
     }
 
-    private fun saveUris(uris: List<Uri>) {
-        val arr = JSONArray()
-        uris.forEach { arr.put(it.toString()) }
-        prefs.edit()
-            .putString(KEY_URIS, arr.toString())
-            .putInt(KEY_INDEX, 0)
-            .apply()
+    private fun applyNow() {
+        Thread {
+            val err = WallpaperHelper.applyCurrent(this)
+            WallpaperHelper.refreshWidgets(this)
+            runOnUiThread {
+                Toast.makeText(this, err ?: "Cute folder set. Today's wallpaper applied.", Toast.LENGTH_LONG).show()
+            }
+        }.start()
     }
 
     private fun requestPinWidget() {
-        val appWidgetManager = AppWidgetManager.getInstance(this)
-        val myProvider = ComponentName(this, WallpaperWidgetProvider::class.java)
-        if (appWidgetManager.isRequestPinAppWidgetSupported) {
-            appWidgetManager.requestPinAppWidget(myProvider, null, null)
+        val mgr = AppWidgetManager.getInstance(this)
+        val provider = ComponentName(this, WallpaperWidgetProvider::class.java)
+        if (mgr.isRequestPinAppWidgetSupported) {
+            mgr.requestPinAppWidget(provider, null, null)
         } else {
             Toast.makeText(
                 this,
@@ -69,11 +74,5 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG
             ).show()
         }
-    }
-
-    companion object {
-        const val PREFS_NAME = "wallpaper_swap_prefs"
-        const val KEY_URIS = "uris"
-        const val KEY_INDEX = "index"
     }
 }
