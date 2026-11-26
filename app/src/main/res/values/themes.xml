@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.WallpaperSwap" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+</resources>
