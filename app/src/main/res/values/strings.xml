@@ -3,4 +3,5 @@
     <string name="pick_folder">Choose Cute Wallpaper Folder</string>
     <string name="pick_standard">Choose Standard Wallpaper</string>
     <string name="add_widget">Add Widget to Home Screen</string>
+    <string name="swap_wallpaper">Swap</string>
 </resources>
